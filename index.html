@@ -1699,8 +1699,11 @@ function createArtworkMesh(cfg, index) {
     applyTransformToGroup(item);
     updatePlacardPosition(item);
     canvasMesh.userData.artworkItem = item;
+    canvasMesh.userData.artworkRole = 'artwork';
     placardMesh.userData.artworkItem = item;
+    placardMesh.userData.artworkRole = 'placard';
     placardBackMesh.userData.artworkItem = item;
+    placardBackMesh.userData.artworkRole = 'placard';
     interactiveArtMeshes.push(canvasMesh);
     artworks.push(item);
     tourOrder.push(index);
@@ -2058,12 +2061,13 @@ window.toggleGuidedTour = function () {
             el.textContent = '⏸ Стоп';
         }
     });
+    // В режиме посетителя экскурсия перемещает камеру, но не открывает карточки автоматически.
+    if (appMode === 'visitor')
+        closeVisitorCard();
     const step = () => {
         const art = artworks[tourOrder[currentTourStep % tourOrder.length]];
         focusOnArtwork(art);
-        if (appMode === 'visitor')
-            openVisitorCardForArtwork(art);
-        else
+        if (appMode === 'curator')
             selectArtworkForCurator(art);
         currentTourStep = (currentTourStep + 1) % tourOrder.length;
     };
@@ -2437,19 +2441,25 @@ window.addEventListener('pointermove', (e) => {
     }
     const artHits = raycaster.intersectObjects(interactiveArtMeshes);
     if (artHits.length > 0) {
-        const art = artHits[0].object.userData.artworkItem;
+        const hitObject = artHits[0].object;
+        const art = hitObject.userData.artworkItem;
+        const lang = window.ulvGetLanguage?.() || 'en';
+        const labelHint = {
+            de: ' · Zum Öffnen auf das Schild klicken',
+            en: ' · Click the label to open',
+            ru: ' · Нажмите на табличку, чтобы открыть'
+        };
         document.body.style.cursor = 'pointer';
         floorRing.visible = false;
         tooltip.style.display = 'block';
         tooltip.style.left = e.clientX + 'px';
         tooltip.style.top = e.clientY + 'px';
-        tooltip.textContent = `«${art.meta.title}» — ${art.meta.author}`;
+        tooltip.textContent = `«${art.meta.title}» — ${art.meta.author}${hitObject.userData.artworkRole === 'placard' ? (labelHint[lang] || labelHint.en) : ''}`;
         return;
     }
     tooltip.style.display = 'none';
     const floorHits = raycaster.intersectObjects([floor, atriumGround]);
     if (floorHits.length > 0) {
-        window.closeVisitorCard?.();
         const pt = floorHits[0].point;
         floorRing.visible = false;
         floorRing.position.set(pt.x, pt.y + 0.015, pt.z);
@@ -2477,16 +2487,24 @@ window.addEventListener('pointerup', (e) => {
     const artHits = raycaster.intersectObjects(interactiveArtMeshes);
     if (artHits.length > 0) {
         stopGuidedTour();
-        const item = artHits[0].object.userData.artworkItem;
+        const hitObject = artHits[0].object;
+        const item = hitObject.userData.artworkItem;
         focusOnArtwork(item);
-        if (appMode === 'visitor')
-            openVisitorCardForArtwork(item);
-        else
+        if (appMode === 'visitor') {
+            // Карточку открывает только физическая музейная табличка, не поверхность изображения.
+            if (hitObject.userData.artworkRole === 'placard')
+                openVisitorCardForArtwork(item);
+            else
+                closeVisitorCard();
+        }
+        else {
             selectArtworkForCurator(item);
+        }
         return;
     }
     const floorHits = raycaster.intersectObjects([floor, atriumGround]);
     if (floorHits.length > 0) {
+        closeVisitorCard();
         const pt = floorHits[0].point;
         stopGuidedTour();
         exitCeilingOverview();
