@@ -547,13 +547,15 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 container.appendChild(renderer.domElement);
 const controls = new OrbitControls(camera, renderer.domElement);
+const ATRIUM_PLAZA_EDGE_RADIUS = 140.6;
+const ATRIUM_CAMERA_MAX_ORBIT_DISTANCE = 240.0;
 controls.target.set(0, 2.6, 0);
 controls.enableDamping = true;
 controls.dampingFactor = 0.075;
 controls.rotateSpeed = 0.72;
 controls.panSpeed = 0.78;
 controls.zoomSpeed = 0.9;
-controls.maxDistance = 88;
+controls.maxDistance = ATRIUM_CAMERA_MAX_ORBIT_DISTANCE;
 controls.minDistance = 1.35;
 controls.maxPolarAngle = Math.PI * 0.49;
 controls.minPolarAngle = Math.PI * 0.12;
@@ -561,7 +563,7 @@ controls.screenSpacePanning = true;
 controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
 const PAVILION_FLOOR_Y = 0.0;
 const CAMERA_MIN_EYE_HEIGHT = 1.70;
-const CAMERA_MAX_EYE_HEIGHT = 60.0;
+const CAMERA_MAX_EYE_HEIGHT = 180.0;
 let ceilingOverviewActive = true;
 let overviewReturnHall = 1;
 let lastOverviewAzimuth = Math.atan2(-30.5, -39.0);
@@ -598,6 +600,21 @@ function clampCameraAboveGalleryFloor() {
         controls.target.y += dy;
     }
     controls.target.y = Math.max(PAVILION_FLOOR_Y + 0.25, Math.min(CAMERA_MAX_EYE_HEIGHT, controls.target.y));
+    // Keep the look-at target inside the plaza perimeter, but do not restrict its height.
+    const targetRadius = Math.hypot(controls.target.x, controls.target.z);
+    const targetLimit = ATRIUM_PLAZA_EDGE_RADIUS - 8.0;
+    if (targetRadius > targetLimit) {
+        const targetScale = targetLimit / targetRadius;
+        controls.target.x *= targetScale;
+        controls.target.z *= targetScale;
+    }
+    // Horizontal retreat stops at the plaza edge; vertical ascent remains independent.
+    const cameraRadius = Math.hypot(camera.position.x, camera.position.z);
+    if (cameraRadius > ATRIUM_PLAZA_EDGE_RADIUS) {
+        const cameraScale = ATRIUM_PLAZA_EDGE_RADIUS / cameraRadius;
+        camera.position.x *= cameraScale;
+        camera.position.z *= cameraScale;
+    }
     lastSafeCameraPosition.copy(camera.position);
 }
 function createConcreteTexture() {
@@ -774,7 +791,7 @@ const floor = new THREE.Mesh(new THREE.PlaneGeometry(PAVILION_FLOOR_LENGTH, PAVI
 floor.rotation.x = -Math.PI / 2;
 floor.position.y = 0.0;
 scene.add(floor);
-const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(50.4, 16), ceilingMat);
+const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(PAVILION_HALF_LENGTH * 2, PAVILION_HALF_WIDTH * 2), ceilingMat);
 ceiling.rotation.x = Math.PI / 2;
 ceiling.position.y = 4.8;
 scene.add(ceiling);
@@ -958,8 +975,11 @@ const pavilionLedLightColor = 0xffe4c7;
         pavilionGlassWashLights.push(light);
     });
 });
-[-24.18, 24.18].forEach(x => {
-    [-8, 8].forEach(z => addAtriumBox(0.075, 4.72, 0.075, x, 2.36, z, pavilionFrameMat));
+[-PAVILION_HALF_LENGTH, PAVILION_HALF_LENGTH].forEach(x => {
+    [-PAVILION_HALF_WIDTH, PAVILION_HALF_WIDTH].forEach(z => {
+        const cornerPost = addAtriumBox(0.075, 4.72, 0.075, x, 2.36, z, pavilionFrameMat);
+        cornerPost.name = `ULV_MainGallery_CornerPost_X${x}_Z${z}`;
+    });
 });
 const atriumStructureMat = new THREE.MeshStandardMaterial({ color: 0x344c59, metalness: 0.72, roughness: 0.3 });
 const atriumBalconyMat = new THREE.MeshStandardMaterial({ color: 0x8fa4af, metalness: 0.42, roughness: 0.3 });
@@ -1893,7 +1913,7 @@ window.toggleCeilingOverview = function () {
         overviewReturnHall = getHallIndexByX(camera.position.x);
         ceilingOverviewActive = true;
         ceilingMat.opacity = 0.035;
-        controls.maxDistance = 88;
+        controls.maxDistance = ATRIUM_CAMERA_MAX_ORBIT_DISTANCE;
         controls.maxPolarAngle = Math.PI * 0.49;
         document.getElementById('btn-ceiling-view')?.classList.add('active');
         document.getElementById('btn-ceiling-view-c')?.classList.add('active');
